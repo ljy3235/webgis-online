@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>全球新冠疫情专题地图</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { height: 100vh; font-family: system-ui, sans-serif; }
+
+        .app {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .header {
+            background: #1e293b;
+            color: #fff;
+            padding: 0 20px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            font-size: 18px;
+            font-weight: 500;
+        }
+
+        .map-container {
+            flex: 1;
+            position: relative;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* ========== 底图库（完整露出、更大、只保留原版3个） ========== */
+        .basemap-gallery {
+            background: #fff;
+            border-top: 1px solid #e5e7eb;
+            padding: 20px 25px;
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            min-height: 85px;
+        }
+        .basemap-label {
+            font-weight: bold;
+            font-size: 16px;
+            margin-right: 8px;
+        }
+        .basemap-item {
+            padding: 12px 28px;
+            background: #f3f4f6;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            white-space: nowrap;
+            transition: 0.2s;
+            border: 1px solid #ddd;
+        }
+        .basemap-item.active {
+            background: #3b82f6;
+            color: white;
+            border-color: #3b82f6;
+        }
+
+        /* 微件样式 */
+        .widget {
+            position: absolute;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 12px;
+            z-index: 1000;
+            font-size: 13px;
+        }
+
+        /* 搜索框（右侧） */
+        .search-widget {
+            top: 15px;
+            right: 15px;
+            display: flex;
+            gap: 8px;
+            padding: 8px 12px;
+        }
+        .search-widget input {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 6px 8px;
+            width: 180px;
+            outline: none;
+        }
+        .search-widget button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 6px 12px;
+            cursor: pointer;
+        }
+
+        /* 图层控制（右侧） */
+        .layer-widget {
+            top: 75px;
+            right: 15px;
+            min-width: 160px;
+        }
+        .layer-widget h4 {
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        .layer-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 4px 0;
+        }
+
+        /* 图例 */
+        .legend-widget {
+            bottom: 20px;
+            right: 15px;
+            min-width: 160px;
+        }
+        .legend-widget h4 {
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 4px 0;
+        }
+        .legend-color {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+        }
+
+        /* ========== 比例尺（和你截图完全一样） ========== */
+        .scale-widget {
+            position: absolute;
+            bottom: 20px;
+            left: 15px;
+            background: #222;
+            color: white;
+            padding: 6px 14px;
+            border-radius: 99px;
+            font-size: 13px;
+            z-index: 1000;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <div class="header">🌍 全球新冠疫情专题地图</div>
+
+        <div class="map-container">
+            <div id="map"></div>
+
+            <!-- 搜索 -->
+            <div class="widget search-widget">
+                <input type="text" id="searchInput" placeholder="输入城市名搜索">
+                <button id="searchBtn">搜索</button>
+            </div>
+
+            <!-- 图层控制 -->
+            <div class="widget layer-widget">
+                <h4>📁 图层控制</h4>
+                <div class="layer-row">
+                    <input type="checkbox" id="toggleCovid" checked>
+                    <label for="toggleCovid">疫情专题图层</label>
+                </div>
+                <div class="layer-row">
+                    <input type="checkbox" checked disabled>
+                    <label>底图</label>
+                </div>
+            </div>
+
+            <!-- 图例 -->
+            <div class="widget legend-widget">
+                <h4>📊 确诊数量分级</h4>
+                <div class="legend-item"><div class="legend-color" style="background:#ff4444"></div><span>>100万</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#ff9800"></div><span>10万-100万</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#ffeb3b"></div><span>1万-10万</span></div>
+                <div class="legend-item"><div class="legend-color" style="background:#4caf50"></div><span><1万</span></div>
+            </div>
+
+            <!-- 比例尺 -->
+            <div id="scaleBar" class="scale-widget">1: 10M</div>
+        </div>
+
+        <!-- 底图库（只保留原来3个） -->
+        <div class="basemap-gallery">
+            <span class="basemap-label">🗺️ 底图库</span>
+            <div class="basemap-item active" data-type="gaode">高德矢量</div>
+            <div class="basemap-item" data-type="gaode-sat">高德卫星</div>
+            <div class="basemap-item" data-type="osm">OSM地图</div>
+        </div>
+    </div>
+
+    <script>
+        // 底图（只保留原版3个）
+        const basemaps = {
+            gaode: L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', { subdomains: '1234' }),
+            'gaode-sat': L.tileLayer('https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}', { subdomains: '1234' }),
+            osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+        };
+
+        const map = L.map('map').setView([30, 110], 3);
+        let currentBase = 'gaode';
+        basemaps.gaode.addTo(map);
+
+        const covidLayer = L.layerGroup().addTo(map);
+
+        // 疫情数据
+        fetch('https://disease.sh/v3/covid-19/countries')
+            .then(r => r.json())
+            .then(data => {
+                data.forEach(c => {
+                    const cases = c.cases || 0;
+                    const lat = c.countryInfo.lat;
+                    const lng = c.countryInfo.long;
+
+                    let color = '#4caf50', r = 5;
+                    if (cases > 1000000) { color = '#ff4444'; r = 12 }
+                    else if (cases > 100000) { color = '#ff9800'; r = 10 }
+                    else if (cases > 10000) { color = '#ffeb3b'; r = 8 }
+
+                    L.circleMarker([lat, lng], {
+                        radius: r, fillColor: color, fillOpacity: 0.8,
+                        color: '#fff', weight: 1
+                    }).bindPopup(`
+                        <b>${c.country}</b><br>
+                        确诊：${c.cases.toLocaleString()}<br>
+                        死亡：${c.deaths.toLocaleString()}
+                    `).addTo(covidLayer);
+                });
+            });
+
+        // 底图切换
+        const items = document.querySelectorAll('.basemap-item');
+        items.forEach(item => {
+            item.addEventListener('click', () => {
+                const type = item.dataset.type;
+                if (type === currentBase) return;
+
+                Object.values(basemaps).forEach(l => map.removeLayer(l));
+                basemaps[type].addTo(map);
+                currentBase = type;
+
+                items.forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                covidLayer.bringToFront();
+            });
+        });
+
+        // 图层开关
+        document.getElementById('toggleCovid').addEventListener('change', e => {
+            e.target.checked ? map.addLayer(covidLayer) : map.removeLayer(covidLayer);
+        });
+
+        // 搜索
+        document.getElementById('searchBtn').addEventListener('click', doSearch);
+        document.getElementById('searchInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter') doSearch();
+        });
+        function doSearch() {
+            const val = document.getElementById('searchInput').value.trim();
+            if (!val) return;
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(val)}&limit=1`)
+                .then(r => r.json())
+                .then(d => {
+                    if (d.length) {
+                        const lat = +d[0].lat;
+                        const lon = +d[0].lon;
+                        map.setView([lat, lon], 10);
+                        L.popup().setLatLng([lat, lon]).setContent('📍' + val).openOn(map);
+                    } else alert('未找到结果');
+                });
+        }
+
+        // 比例尺（和截图一致）
+        function updateScale() {
+            const zoom = map.getZoom();
+            const lat = map.getCenter().lat;
+            const scaleDenominator = Math.round(40075000 * Math.cos(lat * Math.PI/180) / Math.pow(2, zoom) / 0.00028);
+            const scaleText = scaleDenominator > 1000000
+                ? `1: ${(scaleDenominator / 1000000).toFixed(1)}M`
+                : `1: ${(scaleDenominator / 1000).toFixed(0)}k`;
+            document.getElementById('scaleBar').innerText = scaleText;
+        }
+        map.on('zoomend moveend', updateScale);
+        updateScale();
+    </script>
+</body>
+</html>
